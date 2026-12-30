@@ -221,9 +221,26 @@ void MainPageController::BuildUI() {
     m_metricsText = TextBlock();
     m_metricsText.FontSize(16);
     m_metricsText.Opacity(0.85);
-    m_metricsText.Margin(ThicknessHelper::FromLengths(0, 0, 0, 8));
+    m_metricsText.VerticalAlignment(VerticalAlignment::Center);
     m_metricsText.TextTrimming(TextTrimming::CharacterEllipsis);
-    Grid::SetRow(m_metricsText, 0);
+
+    // The profile in use, and the way to change it, at the right of the metrics:
+    // the button bar below has no width left (see its note).
+    m_profileButton = Button();
+    Grid::SetColumn(m_profileButton, 1);
+    m_profileButton.Margin(ThicknessHelper::FromLengths(12, 0, 0, 0));
+
+    Grid metricsLine;
+    metricsLine.Margin(ThicknessHelper::FromLengths(0, 0, 0, 8));
+    ColumnDefinition metricsCol;
+    metricsCol.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+    ColumnDefinition profileCol;
+    profileCol.Width(GridLengthHelper::Auto());
+    metricsLine.ColumnDefinitions().Append(metricsCol);
+    metricsLine.ColumnDefinitions().Append(profileCol);
+    metricsLine.Children().Append(m_metricsText);
+    metricsLine.Children().Append(m_profileButton);
+    Grid::SetRow(metricsLine, 0);
 
     StackPanel btnPanel;
     btnPanel.Orientation(Orientation::Horizontal);
@@ -300,7 +317,7 @@ void MainPageController::BuildUI() {
     btnPanel.Children().Append(m_runButton);
     btnPanel.Children().Append(m_cancelButton);
 
-    footer.Children().Append(m_metricsText);
+    footer.Children().Append(metricsLine);
     footer.Children().Append(btnPanel);
 
     // ---- wire grid ----
@@ -367,6 +384,10 @@ void MainPageController::Init() {
     m_historyButton.Click([self](IInspectable const&, RoutedEventArgs const&) {
         if (auto s = self.lock())
             s->ShowHistory();
+    });
+    m_profileButton.Click([self](IInspectable const&, RoutedEventArgs const&) {
+        if (auto s = self.lock())
+            s->ShowProfiles();
     });
     #ifndef XLLAMA_STORE_SKU
     m_imageButton.Click([self](IInspectable const&, RoutedEventArgs const&) {
@@ -489,6 +510,7 @@ void MainPageController::Init() {
         m_history.LoadIndex();
     }
     LoadSettings();
+    LoadProfiles();
     ApplyDebugDashboard(m_debug_dashboard, /*persist_flag=*/false);
 
     // First launch: Before you start, then the model choice. No model ships in

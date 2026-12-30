@@ -36,6 +36,7 @@ struct Conversation {
     std::string id;
     std::string title;
     std::vector<ChatMessage> messages;
+    std::string profile_id{}; // the chat profile it was held with (chat_profile.h); empty = Default
 };
 
 struct ChatDeletion {

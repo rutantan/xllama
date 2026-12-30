@@ -306,8 +306,14 @@ void MainPageController::LoadConversation(const std::string& id) {
     m_kv_valid = false;     // switching conversations → the reused KV no longer applies
     m_active_model.clear(); // re-decide EP routing for the loaded conversation
     m_current = std::move(loaded);
+    // Continue with the profile the chat was held with, if it still exists.
+    const bool profile_gone =
+        !m_current.profile_id.empty() && !m_profiles.find(m_current.profile_id);
+    m_profile_id = profile_gone ? std::string{} : m_current.profile_id;
+    UpdateProfileButton();
     RenderConversation();
-    SetStatus(L"Conversation loaded");
+    SetStatus(profile_gone ? L"Conversation loaded. Its profile was deleted: using Default."
+                           : L"Conversation loaded");
 }
 
 // Format unix timestamp as relative string ("today HH:MM", "yesterday HH:MM", "DD Mon HH:MM")

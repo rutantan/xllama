@@ -403,7 +403,11 @@ bool ChatHistory::Save(const Conversation& conv) {
                         xllama::json_escape(msg.feedback_label).c_str(),
                         (i + 1 < conv.messages.size()) ? "," : "");
             }
-            fputs("]}\n", f);
+            fputs("]", f);
+            // After the messages: parse_chat's repair matches the header line.
+            if (!conv.profile_id.empty())
+                fprintf(f, ",\"profile\":\"%s\"", xllama::json_escape(conv.profile_id).c_str());
+            fputs("}\n", f);
             return !ferror(f);
         }))
         return false;
@@ -478,6 +482,10 @@ Conversation ChatHistory::Load(const std::string& id) const {
             !root.at("messages").is_array())
             return {};
         Conversation conv{id, root.value("title", std::string{}), {}};
+        // Not worth losing the chat over: anything but a string means Default.
+        if (const auto profile = root.find("profile");
+            profile != root.end() && profile->is_string())
+            conv.profile_id = profile->get<std::string>();
         auto& messages = root.at("messages");
         if (messages.size() > max_message_count)
             return {};

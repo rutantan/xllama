@@ -86,7 +86,8 @@ The toolbar:
   dialog buttons are **Open** (the selected row), **Clear all** (every
   conversation, after a confirmation) and **Cancel**. Each row's **✕** deletes
   it with a pointer or touch. Start a **New conversation** from the toolbar.
-  History persists in `LocalState`.
+  History persists in `LocalState`. An opened chat continues with the
+  [profile](#profiles) it was held with.
 - **Settings** — see below.
 - **Image** — image generation, see below.
 - **Address** (eye icon, between **Image** and **Run**; Narrator name **Show
@@ -94,6 +95,27 @@ The toolbar:
   Enabled only while the LAN API is listening; not in the Store build.
 
 Generation shows live tok/s; **Cancel** stops a running reply.
+
+### Profiles
+
+A profile is a named system prompt: the instructions the model reads before
+every chat, such as "You are a patient maths tutor". The **Profile** button
+above the toolbar, on the right, shows the one in use and opens the list. With
+the pad, **A** on a row uses that profile, **Y** edits it, **X** deletes it
+(after a confirmation) and **B** closes the list. **New profile** asks for a
+name and a prompt, then uses the new profile.
+
+- **Default** is always there and cannot be deleted. Its prompt is the **System
+  prompt** in Settings.
+- Using another profile starts a new chat; the current one stays in
+  **History**. The app opens with the profile you last chose.
+- An edited prompt also applies to older chats of that profile when you
+  continue them. A chat whose profile was deleted continues with Default.
+- A prompt changes how the model answers, not what it can do. The model has no
+  internet access: telling it that it does makes it invent results.
+
+Profiles apply to the console chat, not to LAN API requests. They are stored in
+`LocalState\profiles.json`.
 
 The header shows the **chat model** (the one the pad uses) on the left. When
 the LAN API is on, a panel on the right shows what the endpoint is doing:

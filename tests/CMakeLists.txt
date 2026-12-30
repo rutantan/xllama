@@ -128,6 +128,7 @@ add_executable(xllama-tests
     test_device_train.cpp
     test_json_utils.cpp
     test_app_settings.cpp
+    test_chat_profile.cpp
     test_model_sampling.cpp
     test_preference_capture.cpp
     test_prefix_snapshot.cpp

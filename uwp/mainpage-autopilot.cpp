@@ -571,6 +571,9 @@ void MainPageController::ApRun(std::vector<ApAction> actions, std::chrono::secon
             });
         } else if (a.op == "set_system_prompt") {
             ApDispatchSync([this, text = ::xllama::wstring_to_utf8(a.arg)]() {
+                // The script's prompt is the Default profile's: use that one.
+                m_profile_id.clear();
+                UpdateProfileButton();
                 m_system_prompt = text;
                 SaveSettings();
             });

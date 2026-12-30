@@ -28,7 +28,7 @@ MainPageController::BuildPromptPlan(const std::string& user_text) const {
         }
     }
     plan.chars_per_token = ::xllama::chars_per_token_for_role(role);
-    std::size_t chars = m_system_prompt.size() + user_text.size();
+    std::size_t chars = ActiveSystemPrompt().size() + user_text.size();
     for (size_t i = 0; i < m_current.messages.size(); ++i) {
         if (m_current.messages[i].role != xllama::ui::MessageRole::User)
             continue;
@@ -40,7 +40,7 @@ MainPageController::BuildPromptPlan(const std::string& user_text) const {
         plan.turns.push_back({m_current.messages[i].content, std::move(assistant)});
     }
     plan.estimated_tokens = ::xllama::estimate_tokens_from_chars(chars, plan.chars_per_token);
-    plan.prompt = chat_format().render_prompt(m_system_prompt, plan.turns, user_text);
+    plan.prompt = chat_format().render_prompt(ActiveSystemPrompt(), plan.turns, user_text);
     return plan;
 }
 
@@ -187,6 +187,7 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
     // "title":"", and History rendered them as "(2 msgs) • today 13:20".
     if (m_current.id.empty())
         m_current.id = xllama::ui::ChatHistory::NewId();
+    m_current.profile_id = m_profile_id;
     if (m_current.title.empty())
         m_current.title = xllama::ui::ChatHistory::TitleFrom(user_text);
     const PromptPlan plan = BuildPromptPlan(user_text);
@@ -373,17 +374,17 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
 
     // #169: the pinned head a context shift must never evict — the system
     // block render_prompt puts before the first user turn. Rendered here
-    // (m_system_prompt is UI-thread state) and tokenized per turn in the
+    // (ActiveSystemPrompt() is UI-thread state) and tokenized per turn in the
     // worker, where the session is available.
-    const std::string sys_prefix = fmt.render_system_prefix(m_system_prompt);
+    const std::string sys_prefix = fmt.render_system_prefix(ActiveSystemPrompt());
 
     // #170b: the snapshot to try when this conversation's KV is not resident.
     const std::string kv_path = kv_reuse ? kv_store().path_for(m_current.id) : std::string();
 
     // Copies for the worker: the surviving turns and the numbers fit_prompt needs.
-    // m_system_prompt / m_n_predict are UI-thread state, read here.
+    // ActiveSystemPrompt() and m_n_predict are UI-thread state, read here.
     const std::vector<::xllama::ChatTurn> plan_turns = plan.turns;
-    const std::string system_prompt = m_system_prompt;
+    const std::string system_prompt = ActiveSystemPrompt();
     int plan_n_ctx = plan.n_ctx; // replaced by the loaded session's n_ctx in the worker
     const int reply_setting = m_n_predict;
     const int budget_setting = m_reasoning_budget; // #680

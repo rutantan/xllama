@@ -237,7 +237,7 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     sysPromptBox.MinHeight(100);
     sysPromptBox.FontSize(16);
     sysPromptBox.IsFocusEngagementEnabled(true);
-    sysPromptBox.Header(winrt::box_value(L"System prompt"));
+    sysPromptBox.Header(winrt::box_value(L"System prompt (Default profile)"));
 
     // --- Sampling sliders / number boxes ---
     auto make_slider = [](double val, double lo, double hi, double step,

@@ -73,6 +73,24 @@ TEST_CASE("ChatHistory::Save + Load roundtrip") {
     CHECK(loaded.messages[1].feedback_label == "like");
 }
 
+TEST_CASE("ChatHistory keeps the profile a chat was held with") {
+    ChatDirectory temp;
+    xllama::ui::ChatHistory h(temp.path.string());
+    xllama::ui::Conversation conv{"chat", "title", {}};
+    REQUIRE(h.Save(conv));
+    CHECK(h.Load("chat").profile_id.empty());
+    conv.profile_id = "0f-\"quoted\"";
+    REQUIRE(h.Save(conv));
+    CHECK(h.Load("chat").profile_id == conv.profile_id);
+
+    // A mistyped profile costs the profile, not the chat.
+    std::ofstream(temp.path / "chat.json")
+        << R"({"id":"chat","title":"title","messages":[],"profile":7})";
+    const auto loaded = h.Load("chat");
+    CHECK(loaded.id == "chat");
+    CHECK(loaded.profile_id.empty());
+}
+
 TEST_CASE("ChatHistory::Delete removes entry from index and disk") {
     ChatDirectory temp;
     std::string dir = temp.path.string();

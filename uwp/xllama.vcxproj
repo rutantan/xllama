@@ -437,6 +437,7 @@
     <ClCompile Include="..\src\bridge\dictation.cpp" />
     <ClCompile Include="..\src\bridge\local_knob.cpp" />
     <ClCompile Include="..\src\bridge\app_settings.cpp" />
+    <ClCompile Include="..\src\bridge\chat_profile.cpp" />
     <ClCompile Include="..\src\bridge\model_sampling.cpp" />
     <ClCompile Include="..\src\bridge\utf8_utils.cpp" />
     <ClCompile Include="..\src\bridge\chat_prompt.cpp" />
@@ -508,6 +509,7 @@
     <ClCompile Include="mainpage-inference.cpp" />
     <ClCompile Include="mainpage-model.cpp" />
     <ClCompile Include="mainpage-personalize.cpp" />
+    <ClCompile Include="mainpage-profiles.cpp" />
     <ClCompile Include="mainpage-settings.cpp" />
     <ClCompile Include="model-downloader.cpp" />
     <!-- module.cpp includes Generated Files\module.g.cpp (cppwinrt 2.0 factory

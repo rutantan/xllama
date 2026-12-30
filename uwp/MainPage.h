@@ -15,6 +15,7 @@
     #include "xllama/app_settings.h"
     #include "xllama/audio_pcm.h"
     #include "xllama/autopilot.h"
+    #include "xllama/chat_profile.h"
     #include "xllama/chat_prompt.h"
     #include "xllama/compute_admission.h"
     #include "xllama/content_filter.h"
@@ -137,6 +138,20 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     winrt::fire_and_forget ShowHistory();
     void LoadConversation(const std::string& id);
     void RenderConversation();
+    // Chat profiles (mainpage-profiles.cpp): named system prompts. UI thread.
+    void LoadProfiles();
+    // Writes profiles.json, then adopts |next|; on failure nothing changes.
+    bool StoreProfiles(::xllama::ChatProfiles next);
+    void UpdateProfileButton();
+    // Uses |id| (empty = Default) from now on; starts a new chat if this one
+    // has messages.
+    void SelectProfile(const std::string& id);
+    winrt::fire_and_forget ShowProfiles();
+    winrt::fire_and_forget EditProfile(std::string id, bool create);
+    winrt::fire_and_forget DeleteProfile(std::string id);
+    std::wstring ProfileName(const std::string& id) const;
+    // The system prompt of the profile in use. The one source for a chat turn.
+    const std::string& ActiveSystemPrompt() const;
     // Post-turn finalize of the streamed paragraph (postprocessed text +
     // feedback controls) — no full conversation rebuild. RenderConversation
     // stays for history load and feedback-driven edits.
@@ -321,6 +336,7 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     winrt::Windows::UI::Xaml::Controls::Button m_cancelButton{nullptr};
     winrt::Windows::UI::Xaml::Controls::Button m_newChatButton{nullptr};
     winrt::Windows::UI::Xaml::Controls::Button m_historyButton{nullptr};
+    winrt::Windows::UI::Xaml::Controls::Button m_profileButton{nullptr};
     winrt::Windows::UI::Xaml::Controls::Button m_settingsButton{nullptr};
     winrt::Windows::UI::Xaml::Controls::Button m_imageButton{nullptr};
     // Bottom bar, between Image and Run: reveals the LAN address in the header.
@@ -421,7 +437,10 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     // Multi-turn chat state
     xllama::ui::ChatHistory m_history;
     xllama::ui::Conversation m_current;
+    // The Default profile's prompt (settings.json). A turn uses ActiveSystemPrompt().
     std::string m_system_prompt{::xllama::kDefaultSystemPrompt};
+    ::xllama::ChatProfiles m_profiles;
+    std::string m_profile_id; // the profile in use; empty = Default
 
     // Autoscroll state: true while the user has not scrolled up during streaming
     bool m_at_bottom{true};
