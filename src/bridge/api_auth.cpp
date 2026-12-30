@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "xllama/api_auth.h"
+#include "xllama/web_chat.h"
 
 #include "xllama/api_chat_wire.h"
 #include "xllama/local_knob.h"
@@ -118,16 +119,23 @@ bool api_route_open(ApiRoute route) {
     case ApiRoute::Models:
     case ApiRoute::Tags:
     case ApiRoute::OllamaVersion:
+    case ApiRoute::WebPage:
         return true;
     default:
         return false;
     }
 }
 
+bool api_route_needs_token(ApiRoute route) {
+    return route == ApiRoute::WebProfiles || api_route_is_web_chat(route);
+}
+
 ApiAuthResult api_authorize(const ApiTokenPolicy& policy, ApiRoute route, bool has_authorization,
                             std::string_view authorization) {
-    if (policy.state == ApiTokenPolicy::State::Off || api_route_open(route))
+    if (api_route_open(route))
         return ApiAuthResult::Allowed;
+    if (policy.state == ApiTokenPolicy::State::Off)
+        return api_route_needs_token(route) ? ApiAuthResult::TokenUnset : ApiAuthResult::Allowed;
     if (policy.state == ApiTokenPolicy::State::Invalid)
         return ApiAuthResult::PolicyInvalid;
     if (!has_authorization)
@@ -155,6 +163,10 @@ std::string api_auth_refusal_json(ApiAuthResult result, std::string_view path) {
     case ApiAuthResult::PolicyInvalid:
         message = "the API token file on the console is invalid (LocalState\\api-token.txt); "
                   "every route but discovery is refused until it is fixed";
+        break;
+    case ApiAuthResult::TokenUnset:
+        message = "saved chats and profiles are only served with an API token: make one on the "
+                  "console in Settings, under LAN API";
         break;
     }
     if (path.substr(0, 5) == "/api/")

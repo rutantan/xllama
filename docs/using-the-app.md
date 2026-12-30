@@ -450,6 +450,11 @@ but n_ctx is C`), and the message goes back into the prompt box so you can
   [api-endpoint.md § Open WebUI](api-endpoint.md#open-webui). Embedding models are API-only
   and do not appear in the chat picker. If another GUI/API download is writing,
   provisioning reports a busy error; retry after that download completes.
+- **Chat page** — with the LAN API on and an **API token** made, open
+  `http://<console address>:<port>/chat` in the browser of a phone or PC on the
+  same network, and type the token once. It has the console's profiles and its own
+  saved chats. xllama must stay open on the console
+  ([details](api-endpoint.md#chat-page-chat)).
 - **Dictation language**, **Dictation model**, **Dictation microphone** —
   Developer Mode only. Empty until you set up dictation
   ([Dictation](#dictation-hold-x)); the microphone list fills in a moment

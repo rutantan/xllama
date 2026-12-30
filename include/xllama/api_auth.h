@@ -53,15 +53,21 @@ ApiTokenPolicy api_token_policy(bool file_present, std::string_view text);
 
 // Discovery stays open so a client can find the console and learn that a token
 // is required: GET /health (and /), /v1/models, /api/tags, /api/version, and
-// the CORS preflight. Every other route, unknown paths included, is protected,
+// the CORS preflight, and GET /chat, a page with no data of its own that asks
+// for the token. Every other route, unknown paths included, is protected,
 // so a route added later is protected without a change here.
 bool api_route_open(ApiRoute route);
 
+// The saved chats and profiles of the chat page (web_chat.h) are the owner's
+// own text: they are refused while no token is set, instead of open to the LAN.
+bool api_route_needs_token(ApiRoute route);
+
 enum class ApiAuthResult {
     Allowed,
-    Missing,      // no Authorization header, or not a Bearer credential
-    Wrong,        // a Bearer token that is not the one set
-    PolicyInvalid // the token file is invalid: nothing protected is served
+    Missing,       // no Authorization header, or not a Bearer credential
+    Wrong,         // a Bearer token that is not the one set
+    PolicyInvalid, // the token file is invalid: nothing protected is served
+    TokenUnset     // no token is set, and the route is never served without one
 };
 
 // The decision for one request. `authorization` is the header's value as

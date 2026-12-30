@@ -43,6 +43,11 @@ ApiOriginPolicy api_origin_policy(bool file_present, std::string_view text);
 // True when a request may be served: no Origin header, or an allowed one.
 bool api_origin_allowed(const ApiOriginPolicy& policy, bool has_origin, std::string_view origin);
 
+// True when |origin| is the page this server itself sent (GET /chat): the Origin
+// "http://<Host>" of the same request. Browsers add it to a same-origin POST.
+// Only for a Host that check_api_host accepted, which rules out DNS rebinding.
+bool api_origin_is_own_page(std::string_view host, std::string_view origin);
+
 // One log line describing the policy in force, for xllama.log.
 std::string describe_api_origin_policy(const ApiOriginPolicy& policy, bool file_present);
 

@@ -312,6 +312,12 @@
       <DeploymentContent>true</DeploymentContent>
       <TargetPath>content-filter.txt</TargetPath>
     </None>
+    <!-- The LAN API's chat page (GET /chat). LocalState\web\index.html
+         overrides it (see web_chat.h). -->
+    <None Include="web\index.html">
+      <DeploymentContent>true</DeploymentContent>
+      <TargetPath>web\index.html</TargetPath>
+    </None>
   </ItemGroup>
 
   <!-- Redistributed runtime licence texts. TargetPath puts them in
@@ -457,6 +463,7 @@
     <ClCompile Include="..\src\bridge\api_auth.cpp" />
     <ClCompile Include="..\src\bridge\api_host.cpp" />
     <ClCompile Include="..\src\bridge\api_origin.cpp" />
+    <ClCompile Include="..\src\bridge\web_chat.cpp" />
     <ClCompile Include="..\src\bridge\multipart.cpp" />
     <ClCompile Include="..\src\bridge\api_transcription.cpp" />
     <ClCompile Include="..\src\bridge\api_rerank.cpp" />

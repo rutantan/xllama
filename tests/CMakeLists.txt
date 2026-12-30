@@ -99,6 +99,7 @@ add_executable(xllama-tests
     test_api_auth.cpp
     test_api_host.cpp
     test_api_origin.cpp
+    test_web_chat.cpp
     test_api_route.cpp
     test_sse.cpp
     test_stop_filter.cpp

@@ -184,6 +184,7 @@ add_library(xllama STATIC
     src/bridge/api_auth.cpp
     src/bridge/api_host.cpp
     src/bridge/api_origin.cpp
+    src/bridge/web_chat.cpp
     src/bridge/multipart.cpp
     src/bridge/api_transcription.cpp
     src/bridge/api_rerank.cpp

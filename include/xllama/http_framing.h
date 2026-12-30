@@ -85,4 +85,8 @@ std::string ndjson_response_head();
 // public origin that calls the console.
 std::string cors_preflight_response();
 
+// "200 OK" with an HTML page: never cached, so an edited page shows on the next
+// load, and not framed by another site.
+std::string http_page_response(std::string_view html);
+
 } // namespace xllama

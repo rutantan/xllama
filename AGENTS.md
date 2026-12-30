@@ -333,6 +333,7 @@ Load-bearing headers agents usually touch:
 | `trained_model.h`                    | Trained models apart from downloads: `trained\<id>`, provenance, origin                      |
 | `app_settings.h`                     | settings.json model: parse, format, ranges the dialog uses                                   |
 | `chat_profile.h`                     | Chat profiles (named system prompts): `profiles.json` parse, format, name rules              |
+| `web_chat.h`                         | The LAN API's chat page: profile list and saved page chats (`LocalState\web-chats`)          |
 | `json_utils.h`                       | JSON escape / parse (header-only)                                                            |
 | `local_knob.h`                       | LocalState knob/input files: read, write, strict int parse; probe receipt + `.done` marker   |
 | `receipt_format.h`                   | Receipt bodies of the WinRT-only probes (bench-kv, mic, diffuse, asr)                        |

@@ -54,16 +54,16 @@ TEST_CASE("api_token_policy: no file is no token, a file holds exactly one (#968
     }
 }
 
-TEST_CASE("api_route_open: discovery only; every other route needs the token (#968)") {
+TEST_CASE("api_route_open: discovery and the empty chat page; the rest needs the token (#968)") {
     for (const ApiRoute open : {ApiRoute::Preflight, ApiRoute::Health, ApiRoute::Models,
-                                ApiRoute::Tags, ApiRoute::OllamaVersion})
+                                ApiRoute::Tags, ApiRoute::OllamaVersion, ApiRoute::WebPage})
         CHECK(xllama::api_route_open(open));
     for (const auto& entry : xllama::kApiRoutes) {
         CAPTURE(entry.path);
-        const bool discovery = entry.path == "/" || entry.path == "/health" ||
-                               entry.path == "/v1/models" || entry.path == "/api/tags" ||
-                               entry.path == "/api/version";
-        CHECK(xllama::api_route_open(entry.route) == discovery);
+        const bool open = entry.path == "/" || entry.path == "/health" ||
+                          entry.path == "/v1/models" || entry.path == "/api/tags" ||
+                          entry.path == "/api/version" || entry.path == "/chat";
+        CHECK(xllama::api_route_open(entry.route) == open);
     }
     CHECK_FALSE(xllama::api_route_open(ApiRoute::NotFound)); // an unknown path too
 }

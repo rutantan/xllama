@@ -212,6 +212,12 @@ std::string http_response(std::string_view status, std::string_view content_type
     return response_with(status, content_type, body, 0);
 }
 
+std::string http_page_response(std::string_view html) {
+    return response_with("200 OK", "text/html; charset=utf-8", html, 0,
+                         "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
+                         "Content-Security-Policy: frame-ancestors 'none'");
+}
+
 std::string ndjson_response_head() {
     return "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\n"
            "Transfer-Encoding: chunked\r\nConnection: close\r\n"

@@ -181,7 +181,7 @@ Checked on Series S (`validate-api.sh token`) in [`2026-12-09-api-dictation-mark
 | no token, two, or an invalid token | Fail closed: every route except discovery answers `401` until the file is fixed, and the log says why                  |
 
 - The token is one line of at least 16 characters from `A-Z a-z 0-9 - . _ ~ + /`, optionally ending in `=` (RFC 6750). Lines starting with `#` and blank lines are ignored. Use a random one, for example `openssl rand -hex 32` or `python3 -c "import secrets; print(secrets.token_hex(32))"`.
-- **Discovery stays open:** `GET /health` (and `/`), `GET /v1/models`, `GET /api/tags`, `GET /api/version`, and the CORS preflight. A client can find the console and read `token_required` in `/health`. Every other route needs the token, including an unknown path, so a route added later is protected too.
+- **Discovery stays open:** `GET /health` (and `/`), `GET /v1/models`, `GET /api/tags`, `GET /api/version`, the CORS preflight, and the empty chat page `GET /chat`. A client can find the console and read `token_required` in `/health`. Every other route needs the token, including an unknown path, so a route added later is protected too.
 - The `401` body has the route family's shape: OpenAI `{"error":{…,"code":"invalid_api_key"}}`, or Ollama `{"error":"…"}` under `/api/`. The host and browser-origin checks above run first.
 - The buttons in Settings apply a change at once. A file uploaded with Device Portal is read when the listener starts, and again when **Save** in Settings leaves the LAN API on; until then Settings says the file has changed. The log records the policy as `api: token on (64-character token)`, giving the length and never the token, and records each refusal as `api: refused <method> <path> (no token|wrong token|invalid token file)`.
 - The token travels in the clear, like the rest of the traffic. It keeps other hosts and pages on the LAN from using the console, not someone who can watch the network.
@@ -295,7 +295,23 @@ failed` line with the cause. `malformed request body` (400) means only that a
 | `POST`    | `/v1/images/generations`   | SD-Turbo image gen (`prompt`, `steps` 1–4, `seed`); returns OpenAI-ish `{data:[{b64_json,path}]}` (#118). Shares process-wide compute admission with chat, embeddings and training.                    |
 | `POST`    | `/v1/audio/transcriptions` | Speech-to-text, OpenAI subset: a `multipart/form-data` WAV upload, `{"text":…}` or `text/plain` ([Audio transcriptions](#audio-transcriptions-post-v1audiotranscriptions)). Shares the compute permit. |
 | `POST`    | `/v1/rerank`               | Score a query against documents with a cross-encoder reranker, llama-server / Jina / Cohere shape ([Rerank](#rerank-post-v1rerank)). Shares the compute permit.                                        |
+| `GET`     | `/chat`                    | The chat page, for a browser on a phone or PC ([Chat page](#chat-page-chat)).                                                                                                                          |
+| `GET`     | `/web/profiles`            | The console's chat profiles, Default first. Chat page only; needs a token.                                                                                                                             |
+| `GET`     | `/web/chats`               | The chat page's saved chats, newest first. Needs a token.                                                                                                                                              |
+| `POST`    | `/web/chats/open`          | One saved chat, `{"id":"…"}`. Needs a token.                                                                                                                                                           |
+| `POST`    | `/web/chats/save`          | Create or replace a saved chat. Needs a token.                                                                                                                                                         |
+| `POST`    | `/web/chats/delete`        | Delete a saved chat, `{"id":"…"}`. Needs a token.                                                                                                                                                      |
 | `OPTIONS` | _any_                      | CORS preflight (`204` + `Allow-Methods/Headers`) for browser clients.                                                                                                                                  |
+
+### Chat page (`/chat`)
+
+`http://<console address>:<port>/chat` is a chat page for any browser on the network. It is one HTML file. It streams replies through `/v1/chat/completions`, so it follows the same admission, busy and prompt-budget rules as any other client.
+
+- **It needs an [API token](#api-token-api-tokentxt).** The page itself is open, because that is where the token is typed. Saved chats and profiles are the owner's text, so the `/web/` routes answer `401` while no token is set, instead of being open to the network.
+- **Profiles** come from `profiles.json`, plus Default from Settings. The page reads them and never writes them.
+- **Chats** are files in `LocalState\web-chats`, one per chat, so every device sees the same list. They are separate from the pad's **History**. Each file is `{"when":<ms>,"instructions":"…","messages":[{"role","content"}]}`, named `<id>.json`. An id is 1–100 letters, digits, `-` or `_`, and starts with a digit. A damaged file is left out of the list.
+- **To change the page** without a build, upload an edited copy of [`uwp/web/index.html`](../uwp/web/index.html) to `LocalState\web\index.html` and reload. The file is read on every request. Delete it to get the packaged page back.
+- **Same origin.** A browser sends `Origin` on the page's own POST requests. The server accepts `http://<Host>` of the same request, after the `Host` check below has refused names it does not know. Other pages are still refused.
 
 ### Discovery (`/health` and `/v1/models`)
 

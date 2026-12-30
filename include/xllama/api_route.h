@@ -33,6 +33,13 @@ enum class ApiRoute {
     ImagesGenerations,
     AudioTranscriptions,
     Rerank,
+    // The chat page and the routes only it uses (web_chat.h)
+    WebPage,
+    WebProfiles,
+    WebChats,
+    WebChatOpen,
+    WebChatSave,
+    WebChatDelete,
 };
 
 struct ApiRouteEntry {
@@ -66,6 +73,12 @@ inline constexpr ApiRouteEntry kApiRoutes[] = {
     {"POST", "/v1/images/generations", ApiRoute::ImagesGenerations},
     {"POST", "/v1/audio/transcriptions", ApiRoute::AudioTranscriptions},
     {"POST", "/v1/rerank", ApiRoute::Rerank},
+    {"GET", "/chat", ApiRoute::WebPage},
+    {"GET", "/web/profiles", ApiRoute::WebProfiles},
+    {"GET", "/web/chats", ApiRoute::WebChats},
+    {"POST", "/web/chats/open", ApiRoute::WebChatOpen},
+    {"POST", "/web/chats/save", ApiRoute::WebChatSave},
+    {"POST", "/web/chats/delete", ApiRoute::WebChatDelete},
 };
 
 constexpr ApiRoute resolve_api_route(std::string_view method, std::string_view path) {

@@ -42,6 +42,7 @@
     #include "xllama/app_settings.h"
     #include "xllama/asr.h"
     #include "xllama/audio_pcm.h"
+    #include "xllama/chat_profile.h"
     #include "xllama/chat_prompt.h"
     #include "xllama/compute_admission.h"
     #include "xllama/diffusion/request.h"
@@ -71,6 +72,7 @@
     #include "xllama/trained_model.h"
     #include "xllama/transient_job.h"
     #include "xllama/utf8_utils.h"
+    #include "xllama/web_chat.h"
 
     #include <algorithm>
     #include <cctype>
@@ -83,6 +85,8 @@
     #include <ctime>
     #include <exception>
     #include <filesystem>
+    #include <fstream>
+    #include <iterator>
     #include <memory>
     #include <mutex>
     #include <optional>
@@ -180,6 +184,7 @@ struct HttpRequest {
     std::string body;
     bool has_origin = false; // a browser's Origin header (#968)
     std::string origin;
+    std::string host;               // checked: see api_origin_is_own_page
     bool has_authorization = false; // the Authorization header: the API token (#968)
     std::string authorization;
     // 0 = a complete, exactly framed request. Otherwise the 4xx to answer with
@@ -245,6 +250,7 @@ HttpRequest read_request(StreamSocket const& socket) {
     req.path = head.path;
     req.has_origin = head.has_origin;
     req.origin = head.origin;
+    req.host = head.host;
     req.has_authorization = head.has_authorization;
     req.authorization = head.authorization;
     req.content_type = head.content_type;
@@ -2752,6 +2758,34 @@ void handle_delete(StreamSocket const& socket, const std::string& body) {
                                        : ollama_error_json(reply.error));
 }
 
+// GET /chat: LocalState\web\index.html when it was uploaded, else the page in
+// the package. Written as bytes: an edited file may not be UTF-8, and a
+// conversion would change its length after Content-Length was computed.
+void write_page(StreamSocket const& socket) {
+    const std::string name = std::string(::xllama::kWebPageDir) + "\\" + ::xllama::kWebPageFile;
+    std::optional<std::string> html = ::xllama::read_local_bytes(name);
+    if (!html || html->empty()) {
+        const std::filesystem::path packaged =
+            std::filesystem::path(
+                winrt::Windows::ApplicationModel::Package::Current().InstalledPath().c_str()) /
+            ::xllama::kWebPageDir / ::xllama::kWebPageFile;
+        std::ifstream in(packaged, std::ios::binary);
+        if (in)
+            html.emplace(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    if (!html || html->empty()) {
+        write_response(socket, "404 Not Found", openai_error_json("the chat page is missing"));
+        return;
+    }
+    const std::string out = ::xllama::http_page_response(*html);
+    DataWriter writer(socket.OutputStream());
+    writer.WriteBytes(winrt::array_view<const uint8_t>(reinterpret_cast<const uint8_t*>(out.data()),
+                                                       static_cast<uint32_t>(out.size())));
+    writer.StoreAsync().get();
+    writer.FlushAsync().get();
+    writer.DetachStream();
+}
+
 // "200 OK" -> 200 for the activity record.
 int http_code(const char* status) {
     return std::atoi(status);
@@ -2802,7 +2836,8 @@ void handle_connection(StreamSocket const& socket, uint64_t generation) {
         bool origin_ok = true;
         {
             std::lock_guard<std::mutex> lock(g_state_mtx);
-            origin_ok = ::xllama::api_origin_allowed(g_origin_policy, req.has_origin, req.origin);
+            origin_ok = ::xllama::api_origin_allowed(g_origin_policy, req.has_origin, req.origin) ||
+                        ::xllama::api_origin_is_own_page(req.host, req.origin);
         }
         if (!origin_ok) {
             ::xllama::log_output("[xllama] api: refused origin " + req.origin + " for " +
@@ -2829,7 +2864,9 @@ void handle_connection(StreamSocket const& socket, uint64_t generation) {
             ::xllama::log_output("[xllama] api: refused " + req.method + " " + req.path + " (" +
                                  (auth == ::xllama::ApiAuthResult::Missing ? "no token"
                                   : auth == ::xllama::ApiAuthResult::Wrong ? "wrong token"
-                                                                           : "invalid token file") +
+                                  : auth == ::xllama::ApiAuthResult::TokenUnset
+                                      ? "no token is set"
+                                      : "invalid token file") +
                                  ")\n");
             write_raw(socket, ::xllama::http_unauthorized_response(
                                   ::xllama::api_auth_refusal_json(auth, req.path)));
@@ -2848,6 +2885,25 @@ void handle_connection(StreamSocket const& socket, uint64_t generation) {
                            ::xllama::health_json(package_version(),
                                                  ::xllama::build_api_capabilities(),
                                                  ::xllama::build_llama_cpp(), token_required));
+            return;
+        }
+
+        // The chat page and its data (web_chat.h).
+        if (route == ::xllama::ApiRoute::WebPage) {
+            write_page(socket);
+            return;
+        }
+        if (route == ::xllama::ApiRoute::WebProfiles) {
+            const ::xllama::WebChatReply reply =
+                ::xllama::web_profiles(::xllama::read_local_file(::xllama::kProfilesFileName),
+                                       ::xllama::read_local_file(::xllama::kSettingsFileName));
+            write_response(socket, reply.status, reply.json);
+            return;
+        }
+        if (::xllama::api_route_is_web_chat(route)) {
+            const ::xllama::WebChatReply reply =
+                ::xllama::web_chat_request(route, local_root() / ::xllama::kWebChatsDir, req.body);
+            write_response(socket, reply.status, reply.json);
             return;
         }
 

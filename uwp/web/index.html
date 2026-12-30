@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<!--
+  Copyright (c) 2024 Gianluca Mazza
+  SPDX-License-Identifier: MIT
+
+  The chat page of the xllama app: http://<console address>:11434/chat
+
+  To change it, edit a copy of this file and upload it to LocalState\web\index.html,
+  then reload the page. Delete that file to get this one back.
+  Settings that are easy to change are at the top of the script below.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>xllama chat</title>
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f6f4,#171816);--panel:light-dark(#fff,#20221f);--text:light-dark(#1d1f1c,#e9eae6);
+  --dim:light-dark(#61665d,#a0a69b);--line:light-dark(#d9dbd5,#3a3d37);--mine:light-dark(#dcebe0,#26412f);
+  --accent:light-dark(#1f6b43,#7fcf9f);--on:light-dark(#fff,#10200f);--bad:light-dark(#a3271c,#ff9d92)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);
+  font:16px/1.5 system-ui,sans-serif}
+header,form,.panel{background:var(--panel);padding:8px max(12px,env(safe-area-inset-left))}
+header{border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px}
+header select{flex:1 1 40%;min-width:0}
+header button{flex:1 1 auto;white-space:nowrap;padding:8px 10px}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);
+  border-radius:8px;min-height:44px;padding:8px 12px}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button[aria-expanded=true]{border-color:var(--accent)}
+.main{background:var(--accent);color:var(--on);border-color:transparent;font-weight:600}
+.panel{border-bottom:1px solid var(--line);max-height:55vh;overflow-y:auto}
+.panel textarea{width:100%;height:130px;resize:vertical;display:block;margin-top:4px}
+.panel form{padding:0;display:flex;gap:8px;margin-top:8px}
+.panel input{flex:1;min-width:0}
+.chat{display:flex;gap:8px;margin-top:8px}
+.chat .open{flex:1;min-width:0;text-align:left}
+.chat .open span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat .open .when,.note{color:var(--dim);font-size:14px}
+#who{padding:4px 12px}
+#log{flex:1;overflow-y:auto;padding:8px 12px;overflow-anchor:none}
+.msg{max-width:720px;margin:0 auto 14px;display:flex;flex-direction:column}
+.body{white-space:pre-wrap;overflow-wrap:anywhere}
+.user .body{align-self:flex-end;background:var(--mine);border-radius:12px;padding:8px 14px;max-width:88%}
+.body pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre}
+.err{color:var(--bad)}
+#form{border-top:1px solid var(--line);display:flex;gap:8px;align-items:flex-end;
+  padding-bottom:max(8px,env(safe-area-inset-bottom))}
+#input{flex:1;min-width:0;resize:none;height:44px;max-height:35vh}
+#send{min-width:76px}
+@media(min-width:800px){header select{flex:1 1 180px}header button{flex:0 0 auto}}
+</style>
+</head>
+<body>
+<header>
+  <select id="model" aria-label="Model" autocomplete="off"><option value="">No model yet</option></select>
+  <select id="profile" aria-label="Profile" autocomplete="off"></select>
+  <button id="new" type="button">New chat</button>
+  <button id="redo" type="button" title="Throw away the last reply and ask again">Redo</button>
+  <button id="historyButton" type="button" aria-expanded="false">History</button>
+  <button id="moreButton" type="button" aria-expanded="false">More</button>
+</header>
+<section class="panel" id="setup" hidden>
+  <div id="setupText"></div>
+  <form id="tokenForm">
+    <input id="token" type="password" aria-label="API token" autocomplete="current-password" autocapitalize="none" spellcheck="false">
+    <button class="main">Save</button>
+  </form>
+</section>
+<section class="panel" id="history" hidden><div id="chats"></div></section>
+<section class="panel" id="more" hidden>
+  <label>Instructions for the AI
+    <textarea id="instructions" autocomplete="off"></textarea></label>
+  <p class="note">Picking a profile fills this in. Changes here apply to this chat only, not to the profile.</p>
+  <button id="forget" type="button">Forget the token on this device</button>
+</section>
+<div id="who" class="note" role="status"></div>
+<main id="log"></main>
+<form id="form">
+  <textarea id="input" placeholder="Write a message" aria-label="Message"></textarea>
+  <button id="send" class="main">Send</button>
+</form>
+<script>
+// ---- Easy to change ---------------------------------------------------------
+// Above 1 discourages repeating words. Too high makes odd sentences.
+const REPETITION_PENALTY=1.1;
+// 0 to 2: higher is more varied. null uses the model's own setting.
+const TEMPERATURE=null;
+// The longest reply, in tokens (roughly 3/4 of a word each).
+const MAX_TOKENS=512;
+// -----------------------------------------------------------------------------
+
+const $=id=>document.getElementById(id),log=$('log');
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('xllama.'+k))??d}catch{return d}},
+  set(k,v){try{localStorage.setItem('xllama.'+k,JSON.stringify(v))}catch{}}};
+let messages=store.get('messages',[]),chatId=store.get('chatId',null),profiles=[];
+let busy=null,failed='';           // failed: a message that got no reply
+
+// ---- Talking to the console ----
+class HttpError extends Error{constructor(status,message){super(message);this.status=status}}
+async function call(path,body,signal){
+  const headers={'Authorization':'Bearer '+store.get('token','')};
+  if(body)headers['Content-Type']='application/json';
+  let r;
+  try{r=await fetch(path,{method:body?'POST':'GET',headers,body:body&&JSON.stringify(body),signal,cache:'no-store'})}
+  catch(e){if(e.name==='AbortError')throw e;throw Error("Can't reach the console. Is xllama open on it?")}
+  if(r.ok)return r;
+  const d=await r.json().catch(()=>({})),text=d.error?.message??d.error??'Error '+r.status;
+  if(r.status===401)askToken(text);
+  throw new HttpError(r.status,r.status===503?'The console is busy with something else. Wait a moment, then press Redo.':String(text));
+}
+const get=async path=>(await call(path)).json(),post=async(path,body)=>(await call(path,body)).json();
+
+function askToken(text){
+  $('setupText').textContent=text||'Type the API token. It is on the console, in Settings under LAN API: Show token.';
+  $('setup').hidden=false;$('tokenForm').hidden=false;
+}
+$('tokenForm').onsubmit=e=>{
+  e.preventDefault();const t=$('token').value.trim();if(!t)return;
+  store.set('token',t);$('token').value='';$('setup').hidden=true;start();
+};
+$('forget').onclick=()=>{
+  if(busy||!confirm('Forget the token on this device? The chats stay on the console.'))return;
+  store.set('token','');setChat(null,[]);profiles=[];$('chats').textContent='';panel('');askToken('')};
+
+async function start(){
+  let health;
+  try{health=await get('/health')}catch(e){note(add('info',''),e.message,true);return}
+  if(!health.token_required){
+    $('setupText').textContent='This page needs an API token, so that nobody else on the network can read the chats. '+
+      'On the console, open Settings, find LAN API, and press Make a token. Then reload this page.';
+    $('setup').hidden=false;$('tokenForm').hidden=true;return;
+  }
+  if(!store.get('token','')){askToken('');return}
+  try{
+    profiles=(await get('/web/profiles')).profiles;
+    const chat=m=>m.kind!=='diffusion'&&!m.capabilities?.embedding&&!m.capabilities?.rerank&&!['embedding','transcription','rerank'].includes(m.role);
+    const models=(await get('/v1/models')).data.filter(chat);
+    $('profile').replaceChildren(...profiles.map((p,i)=>new Option(p.name,i)),new Option('My own instructions','own'));
+    const kept=store.get('instructions',null);
+    $('instructions').value=kept??profiles[0].system_prompt;showProfile();
+    $('model').replaceChildren(...models.map(m=>new Option(m.display||m.id,m.id)));
+    if(!models.length){$('model').replaceChildren(new Option('No model yet',''));note(add('info',''),'No chat model is downloaded on the console yet.',true)}
+    const last=store.get('model',''),active=models.find(m=>m.active);
+    if(models.some(m=>m.id===last))$('model').value=last;else if(active)$('model').value=active.id;
+    if(!$('history').hidden)showHistory();
+    if(chatId){                    // it may have been continued on another device
+      const c=await post('/web/chats/open',{id:chatId}).catch(()=>null);
+      if(c&&c.when>store.get('when',0)&&c.id===chatId&&!busy)useChat(c);
+    }
+  }catch(e){if(e.status!==401)note(add('info',''),e.message,true)}
+}
+
+// ---- Panels, profiles ----
+function panel(name){
+  for(const p of ['history','more']){const on=p===name&&$(p).hidden;$(p).hidden=!on;$(p+'Button').setAttribute('aria-expanded',on)}
+  if(!$('history').hidden)showHistory();
+}
+$('historyButton').onclick=()=>panel('history');
+$('moreButton').onclick=()=>panel('more');
+$('model').onchange=()=>store.set('model',$('model').value);
+const profileOf=text=>profiles.findIndex(p=>p.system_prompt===text);
+// The menu always shows what is really sent.
+function showProfile(){
+  if(!profiles.length)return;
+  const i=profileOf($('instructions').value);
+  $('profile').value=i<0?'own':String(i);
+  $('who').textContent=i<0?'Using your own instructions':'Using profile: '+profiles[i].name;
+}
+$('instructions').oninput=()=>{store.set('instructions',$('instructions').value);showProfile()};
+// Old replies pull the model back to the old character, so a profile starts a new chat.
+$('profile').onchange=()=>{
+  if(busy){showProfile();return}
+  const p=profiles[$('profile').value];
+  if(!p){$('more').hidden=true;panel('more');$('instructions').focus();showProfile();return}
+  $('instructions').value=p.system_prompt;store.set('instructions',p.system_prompt);setChat(null,[]);showProfile();
+};
+
+// ---- Showing messages ----
+function fill(el,text){            // plain text + ``` code blocks, no HTML injection
+  el.textContent='';
+  text.split('```').forEach((part,i)=>{
+    if(i%2){const p=document.createElement('pre');p.textContent=part.replace(/^[\w+-]*\n/,'').trimEnd();el.append(p)}
+    else if(part)el.append(i?part.replace(/^\n/,''):part)});
+}
+function add(role,text){
+  const m=document.createElement('div');m.className='msg '+role;
+  const b=document.createElement('div');b.className='body';fill(b,text);m.append(b);log.append(m);
+  log.scrollTop=log.scrollHeight;return m;
+}
+function note(parent,text,err){
+  const n=document.createElement('div');n.className='note'+(err?' err':'');n.textContent=text;parent.append(n);
+  log.scrollTop=log.scrollHeight;return n;
+}
+function show(){log.textContent='';messages.forEach(m=>add(m.role,m.content))}
+
+// ---- Saved chats: files on the console, the same on every device ----
+function setChat(id,msgs,when=0){
+  chatId=id;messages=msgs;failed='';store.set('chatId',id);store.set('messages',msgs);store.set('when',when);show();
+}
+function useChat(c){
+  $('instructions').value=c.instructions;store.set('instructions',c.instructions);showProfile();
+  setChat(c.id,c.messages,c.when);
+}
+function newId(){                  // like 2026-12-30_16-11-05_what-is-your-name_k3f9
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const words=messages[0].content.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').slice(0,40).replace(/^-|-$/g,'');
+  return [d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()),p(d.getHours())+'-'+p(d.getMinutes())+'-'+p(d.getSeconds()),words,Math.random().toString(36).slice(2,6)].filter(Boolean).join('_');
+}
+async function saveChat(){
+  if(!messages.length)return;
+  if(!chatId){chatId=newId();store.set('chatId',chatId)}
+  const when=Date.now();store.set('when',when);
+  try{await post('/web/chats/save',{id:chatId,when,instructions:$('instructions').value,messages})}
+  catch(e){note(add('info',''),'This chat could not be saved. '+e.message,true)}
+  if(!$('history').hidden)showHistory();
+}
+async function showHistory(){
+  const box=$('chats');let chats;
+  try{chats=(await get('/web/chats')).chats}catch(e){box.textContent=e.message;return}
+  box.textContent=chats.length?'':'No saved chats yet.';
+  chats.forEach(c=>{
+    const row=document.createElement('div'),open=document.createElement('button'),del=document.createElement('button');
+    const title=document.createElement('span'),when=document.createElement('span'),i=profileOf(c.instructions);
+    row.className='chat';open.className='open';when.className='when';open.type=del.type='button';del.textContent='Delete';
+    title.textContent=c.title;
+    when.textContent=new Date(c.when).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+(i<0?'':' · '+profiles[i].name);
+    open.append(title,when);
+    open.onclick=async()=>{
+      if(busy)return;
+      let chat;try{chat=await post('/web/chats/open',{id:c.id})}catch(e){note(add('info',''),e.message,true);return}
+      if(busy)return;
+      useChat(chat);panel('')};
+    del.onclick=async()=>{
+      if(busy||!confirm('Delete this chat? "'+c.title.slice(0,60)+'"'))return;
+      try{await post('/web/chats/delete',{id:c.id})}catch(e){note(add('info',''),e.message,true);return}
+      if(c.id===chatId&&!busy)setChat(null,[]);
+      showHistory()};
+    row.append(open,del);box.append(row)});
+}
+
+// ---- Sending ----
+// A small model copies what it sees: two identical replies in the history are
+// enough to make it give the same one for ever, so those exchanges are left out.
+function dropLoops(list){
+  const key=m=>m.content.trim().toLowerCase(),count={},kept=[];
+  list.forEach(m=>{if(m.role==='assistant')count['$'+key(m)]=(count['$'+key(m)]||0)+1});
+  list.forEach(m=>{
+    if(m.role==='assistant'&&count['$'+key(m)]>1){if(kept.at(-1)?.role==='user')kept.pop()}
+    else kept.push(m)});
+  return kept;
+}
+async function send(again,old){    // again: text to resend, old: the reply it replaces
+  const text=again??$('input').value.trim();if(!text||busy)return;
+  if(!$('model').value){note(add('info',''),'There is no model to talk to yet.',true);return}
+  if(again===undefined){$('input').value='';grow()}
+  failed='';messages.push({role:'user',content:text});add('user',text);
+  const box=add('assistant',''),body=box.firstChild,status=note(box,'Thinking…');
+  let answer='';busy=new AbortController();$('send').textContent='Stop';
+  const system=$('instructions').value.trim();
+  const request={model:$('model').value,stream:true,max_tokens:MAX_TOKENS,repetition_penalty:REPETITION_PENALTY,
+    messages:[...(system?[{role:'system',content:system}]:[]),...dropLoops(messages)]};
+  if(TEMPERATURE!==null)request.temperature=TEMPERATURE;
+  try{
+    const r=await call('/v1/chat/completions',request,busy.signal);
+    const reader=r.body.getReader(),dec=new TextDecoder();let buf='';
+    for(;;){
+      const {done,value}=await reader.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});const lines=buf.split('\n');buf=lines.pop();
+      for(const line of lines){
+        if(!line.startsWith('data:'))continue;
+        const data=line.slice(5).trim();if(!data||data==='[DONE]')continue;
+        const chunk=JSON.parse(data);
+        if(chunk.error)throw Error(chunk.error.message??chunk.error);
+        const piece=chunk.choices?.[0]?.delta?.content;if(!piece)continue;
+        const stick=log.scrollHeight-log.scrollTop-log.clientHeight<80;
+        status.textContent='';answer+=piece;fill(body,answer);if(stick)log.scrollTop=log.scrollHeight;
+      }
+    }
+    if(!answer)note(box,'The model gave an empty reply. Press Redo to try again.',true);
+  }catch(e){if(e.name!=='AbortError')note(box,answer?'The connection broke: '+e.message:e.message,true)}
+  status.remove();busy=null;$('send').textContent='Send';
+  if(answer)messages.push({role:'assistant',content:answer});
+  else if(old){messages.push(old);add('assistant',old.content)}   // no new reply: keep the old one
+  else{messages.pop();failed=text}
+  store.set('messages',messages);if(answer)saveChat();
+}
+function redo(){
+  if(busy||!$('model').value)return;
+  if(failed){const text=failed;show();return send(text)}
+  if(messages.at(-1)?.role!=='assistant'||messages.at(-2)?.role!=='user')return;
+  const [q,old]=messages.splice(-2);show();return send(q.content,old);
+}
+function grow(){const i=$('input');i.style.height='44px';i.style.height=Math.min(i.scrollHeight+2,innerHeight*.35)+'px'}
+$('input').oninput=grow;
+$('form').onsubmit=e=>{e.preventDefault();busy?busy.abort():send()};
+// Enter sends with a keyboard; on a touch screen it is a new line, and Send sends.
+$('input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();send()}};
+$('redo').onclick=redo;
+$('new').onclick=()=>{if(!busy){setChat(null,[]);panel('')}};
+show();start();
+</script>
+</body>
+</html>

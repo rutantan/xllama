@@ -77,6 +77,11 @@ bool api_origin_allowed(const ApiOriginPolicy& policy, bool has_origin, std::str
     return std::find(policy.schemes.begin(), policy.schemes.end(), scheme) != policy.schemes.end();
 }
 
+bool api_origin_is_own_page(std::string_view host, std::string_view origin) {
+    host = trim(host);
+    return !host.empty() && lower(trim(origin)) == "http://" + lower(host);
+}
+
 std::string describe_api_origin_policy(const ApiOriginPolicy& policy, bool file_present) {
     std::string out = file_present ? "api-origins.txt:" : "default:";
     if (policy.any)
